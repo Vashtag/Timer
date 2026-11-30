@@ -4,18 +4,46 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>School of Anatomy — Timer</title>
+  <script>
+    // Apply saved theme before first paint (dark is the default)
+    try { if (localStorage.getItem('timer-theme') === 'light') document.documentElement.dataset.theme = 'light'; } catch (e) {}
+  </script>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
     :root {
-      --bg:      #0d0d0d;
-      --border:  #222;
-      --text:    #e2e2e2;
-      --muted:   #555;
-      --dimmed:  #2e2e2e;
-      --gold:    #c9a96e;
-      --danger:  #d4645a;
-      --r:       6px;
+      color-scheme: dark;
+      --bg:           #0d0d0d;
+      --surface:      #161616;
+      --surface-2:    #141414;
+      --border:       #222;
+      --border-hover: #3a3a3a;
+      --text:         #e2e2e2;
+      --muted:        #555;
+      --dimmed:       #2e2e2e;
+      --faint:        #3a3a3a;
+      --gold:         #c9a96e;
+      --on-gold:      #0d0d0d;
+      --danger:       #d4645a;
+      --backdrop:     rgba(0,0,0,0.65);
+      --r:            6px;
+    }
+
+    :root[data-theme="light"] {
+      color-scheme: light;
+      --bg:           #f5f4f0;
+      --surface:      #ffffff;
+      --surface-2:    #ffffff;
+      --border:       #dddad3;
+      --border-hover: #b9b5ad;
+      --text:         #1b1b1b;
+      --muted:        #85817a;
+      --dimmed:       #d3cfc7;
+      --faint:        #a9a59d;
+      --gold:         #a07a3c;
+      --on-gold:      #ffffff;
+      --danger:       #c2473c;
+      --backdrop:     rgba(0,0,0,0.25);
     }
 
     html, body {
@@ -32,13 +60,64 @@
       justify-content: center;
       min-height: 100vh;
       -webkit-font-smoothing: antialiased;
+      transition: background 0.2s, color 0.2s;
     }
+
+    /* ── TOOLBAR (volume / theme / fullscreen) ── */
+    .toolbar {
+      position: fixed;
+      top: 1rem;
+      right: 1rem;
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      z-index: 15;
+      opacity: 0.45;
+      transition: opacity 0.15s;
+    }
+
+    .toolbar:hover, .toolbar:focus-within { opacity: 1; }
+
+    .tool-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 0;
+      -webkit-appearance: none;
+      transition: border-color 0.15s, color 0.15s;
+    }
+
+    .tool-btn:hover { border-color: var(--muted); color: var(--text); }
+    .tool-btn svg { width: 14px; height: 14px; fill: currentColor; }
+    .tool-btn[hidden] { display: none; }
+
+    .vol {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      height: 32px;
+      padding: 0 0.7rem 0 0.55rem;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      color: var(--muted);
+    }
+
+    .vol svg { width: 14px; height: 14px; fill: currentColor; flex-shrink: 0; }
+    .vol input { width: 76px; accent-color: var(--gold); cursor: pointer; }
 
     /* ── SETUP ────────────────────────────────── */
     #screen-setup {
       display: flex;
       flex-direction: column;
       align-items: center;
+      padding: 2rem 1rem;
     }
 
     .wordmark {
@@ -48,6 +127,7 @@
       text-transform: uppercase;
       color: var(--muted);
       margin-bottom: 3.5rem;
+      text-align: center;
     }
 
     .field-label {
@@ -60,6 +140,8 @@
 
     .session-options {
       display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
       gap: 0.75rem;
       margin-bottom: 1.8rem;
     }
@@ -79,7 +161,7 @@
     }
 
     .opt-btn:hover {
-      border-color: #3a3a3a;
+      border-color: var(--border-hover);
       color: var(--text);
     }
 
@@ -91,15 +173,19 @@
     .preview-text {
       font-size: 0.68rem;
       letter-spacing: 0.18em;
-      color: #3a3a3a;
+      color: var(--faint);
       margin-bottom: 2.8rem;
       min-height: 1.1em;
       text-align: center;
+      max-width: 34rem;
+      line-height: 1.6;
     }
+
+    .preview-text.warn { color: var(--danger); }
 
     .start-btn {
       background: var(--gold);
-      color: #0d0d0d;
+      color: var(--on-gold);
       border: none;
       padding: 0.85rem 3.2rem;
       font-size: 0.72rem;
@@ -138,6 +224,7 @@
       color: var(--muted);
       margin-bottom: 1.4rem;
       transition: color 0.4s;
+      text-align: center;
     }
 
     .phase-tag.packup {
@@ -152,13 +239,12 @@
       line-height: 1;
       color: var(--text);
       font-variant-numeric: tabular-nums;
-      transition: color 0.4s;
+      transition: color 0.4s, opacity 0.3s;
       margin-bottom: 2.8rem;
     }
 
-    .clock.urgent {
-      color: var(--danger);
-    }
+    .clock.urgent { color: var(--danger); }
+    .clock.paused { opacity: 0.4; }
 
     /* Progress bar */
     .track {
@@ -211,13 +297,8 @@
       transform: scale(1.35);
     }
 
-    .dot.done {
-      background: var(--border);
-    }
-
-    .dot.all-done {
-      background: #3a3a3a;
-    }
+    .dot.done { background: var(--border); }
+    .dot.all-done { background: var(--faint); }
 
     .marker-time {
       font-size: 0.65rem;
@@ -227,19 +308,42 @@
       transition: color 0.3s;
     }
 
-    .marker-time.active {
-      color: var(--gold);
-    }
-
-    .marker-time.done {
-      color: var(--border);
-    }
+    .marker-time.active { color: var(--gold); }
+    .marker-time.done { color: var(--border); }
 
     .end-note {
       font-size: 0.65rem;
       letter-spacing: 0.18em;
       color: var(--muted);
+      text-align: center;
     }
+
+    /* Small session controls */
+    .controls {
+      display: flex;
+      gap: 0.5rem;
+      margin-top: 2.2rem;
+    }
+
+    .ctrl-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 0.42rem 0.95rem;
+      font-size: 0.6rem;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      cursor: pointer;
+      border-radius: var(--r);
+      transition: border-color 0.15s, color 0.15s, opacity 0.15s;
+      -webkit-appearance: none;
+      font-family: inherit;
+    }
+
+    .ctrl-btn:hover { border-color: var(--muted); color: var(--text); }
+    .ctrl-btn.on { border-color: var(--gold); color: var(--gold); }
+    .ctrl-btn.armed { border-color: var(--danger); color: var(--danger); }
+    .ctrl-btn:disabled { opacity: 0.3; cursor: default; }
 
     /* ── SETTINGS ────────────────────────────── */
     #settings-btn {
@@ -274,15 +378,13 @@
       transition: fill 0.15s;
     }
 
-    #settings-btn:hover svg {
-      fill: var(--text);
-    }
+    #settings-btn:hover svg { fill: var(--text); }
 
     #settings-panel {
       position: fixed;
       bottom: 4rem;
       right: 1.6rem;
-      background: #161616;
+      background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--r);
       padding: 1.2rem 1.4rem;
@@ -293,9 +395,7 @@
       min-width: 220px;
     }
 
-    #settings-panel.open {
-      display: flex;
-    }
+    #settings-panel.open { display: flex; }
 
     .settings-title {
       font-size: 0.58rem;
@@ -335,15 +435,33 @@
       flex-shrink: 0;
     }
 
-    .test-btn.final-btn .dot-icon {
-      background: var(--danger);
-    }
+    .test-btn.final-btn .dot-icon { background: var(--danger); }
 
     .settings-divider {
       border: none;
       border-top: 1px solid var(--border);
       margin: 0.5rem 0 0.2rem;
     }
+
+    .session-settings {
+      display: flex;
+      flex-direction: column;
+      gap: 0.6rem;
+    }
+
+    .session-settings.locked .pill-group {
+      opacity: 0.35;
+      pointer-events: none;
+    }
+
+    .locked-note {
+      display: none;
+      font-size: 0.58rem;
+      letter-spacing: 0.12em;
+      color: var(--muted);
+    }
+
+    .session-settings.locked .locked-note { display: block; }
 
     .settings-row {
       display: flex;
@@ -379,7 +497,7 @@
     }
 
     .pill-btn:hover {
-      border-color: #3a3a3a;
+      border-color: var(--border-hover);
       color: var(--text);
     }
 
@@ -392,7 +510,7 @@
     #custom-backdrop {
       position: fixed;
       inset: 0;
-      background: rgba(0,0,0,0.65);
+      background: var(--backdrop);
       z-index: 20;
       display: none;
     }
@@ -404,15 +522,15 @@
       top: 50%;
       left: 50%;
       transform: translate(-50%, -50%);
-      background: #141414;
-      border: 1px solid #2a2a2a;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
       border-radius: var(--r);
       padding: 1.8rem 2rem 1.6rem;
       z-index: 21;
       display: none;
       flex-direction: column;
       gap: 0;
-      width: 272px;
+      width: min(300px, calc(100vw - 2rem));
     }
 
     #custom-modal.open { display: flex; }
@@ -440,13 +558,8 @@
       margin-bottom: 1.1rem;
     }
 
-    .modal-time-col .modal-label {
-      margin-bottom: 0.35rem;
-    }
-
-    .modal-time-col .modal-input {
-      width: 100%;
-    }
+    .modal-time-col .modal-label { margin-bottom: 0.35rem; }
+    .modal-time-col .modal-input { width: 100%; }
 
     .modal-field {
       display: flex;
@@ -465,7 +578,6 @@
       border-radius: var(--r);
       flex: 1;
       -webkit-appearance: none;
-      color-scheme: dark;
       font-family: inherit;
       transition: border-color 0.15s;
     }
@@ -474,6 +586,8 @@
       outline: none;
       border-color: var(--gold);
     }
+
+    .modal-input.invalid { border-color: var(--danger); }
 
     .modal-input.narrow {
       flex: 0 0 72px;
@@ -489,6 +603,14 @@
       font-size: 0.62rem;
       letter-spacing: 0.18em;
       color: var(--muted);
+    }
+
+    .modal-error {
+      font-size: 0.6rem;
+      letter-spacing: 0.1em;
+      color: var(--danger);
+      min-height: 1em;
+      margin: -0.6rem 0 1rem;
     }
 
     .modal-pills {
@@ -512,7 +634,7 @@
     }
 
     .modal-pill:hover {
-      border-color: #3a3a3a;
+      border-color: var(--border-hover);
       color: var(--text);
     }
 
@@ -523,7 +645,7 @@
 
     .modal-confirm-btn {
       background: var(--gold);
-      color: #0d0d0d;
+      color: var(--on-gold);
       border: none;
       padding: 0.78rem;
       font-size: 0.68rem;
@@ -546,13 +668,8 @@
       opacity: 0;
     }
 
-    #flash.go {
-      animation: flashpulse 0.55s ease-out forwards;
-    }
-
-    #flash.go-final {
-      animation: flashpulse-final 0.55s ease-out forwards;
-    }
+    #flash.go { animation: flashpulse 0.55s ease-out forwards; }
+    #flash.go-final { animation: flashpulse-final 0.55s ease-out forwards; }
 
     @keyframes flashpulse {
       0%   { opacity: 1; background: rgba(201,169,110,0.14); }
@@ -569,8 +686,22 @@
 
 <div id="flash"></div>
 
+<!-- ── TOOLBAR ────────────────────────────────── -->
+<div class="toolbar">
+  <label class="vol" title="Volume">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4z"/></svg>
+    <input type="range" id="volume" min="0" max="100" step="1" value="100" aria-label="Volume" oninput="setVolume(this.value / 100)">
+  </label>
+  <button class="tool-btn" onclick="toggleTheme()" title="Light / dark mode" aria-label="Toggle light or dark mode">
+    <svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18V4a8 8 0 0 1 0 16z"/></svg>
+  </button>
+  <button class="tool-btn" id="fsBtn" onclick="toggleFullscreen()" title="Fullscreen" aria-label="Toggle fullscreen">
+    <svg viewBox="0 0 24 24" id="fsIcon"><path d="M3 3h6v2H5v4H3V3zm12 0h6v6h-2V5h-4V3zM3 15h2v4h4v2H3v-6zm16 0h2v6h-6v-2h4v-4z"/></svg>
+  </button>
+</div>
+
 <!-- ── SETTINGS ───────────────────────────────── -->
-<button id="settings-btn" onclick="toggleSettings()" title="Sound settings">
+<button id="settings-btn" onclick="toggleSettings()" title="Settings" aria-label="Settings">
   <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
     <path d="M12 15.5A3.5 3.5 0 0 1 8.5 12 3.5 3.5 0 0 1 12 8.5a3.5 3.5 0 0 1 3.5 3.5 3.5 3.5 0 0 1-3.5 3.5m7.43-2.92c.04-.34.07-.69.07-1.08s-.03-.74-.07-1.08l2.32-1.81c.21-.16.27-.45.13-.69l-2.2-3.81c-.13-.24-.42-.32-.66-.24l-2.74 1.1c-.57-.44-1.19-.8-1.86-1.08L14 2.42c-.04-.27-.28-.42-.54-.42h-4.4c-.26 0-.5.15-.54.42l-.41 2.47c-.67.28-1.28.64-1.86 1.08l-2.74-1.1c-.24-.09-.53 0-.66.24l-2.2 3.81c-.14.24-.08.53.13.69l2.32 1.81c-.04.34-.07.7-.07 1.08s.03.74.07 1.08L2.3 14.4c-.21.16-.27.45-.13.69l2.2 3.81c.13.24.42.32.66.24l2.74-1.1c.57.44 1.19.8 1.86 1.08l.41 2.47c.04.27.28.42.54.42h4.4c.26 0 .5-.15.54-.42l.41-2.47c.67-.28 1.28-.64 1.86-1.08l2.74 1.1c.24.09.53 0 .66-.24l2.2-3.81c.14-.24.08-.53-.13-.69l-2.32-1.81z"/>
   </svg>
@@ -586,28 +717,31 @@
   </button>
 
   <hr class="settings-divider">
-  <p class="settings-title">Session</p>
+  <p class="settings-title">Preset sessions</p>
 
-  <div class="settings-row">
-    <span class="settings-row-label">Stations</span>
-    <div class="pill-group">
-      <button class="pill-btn" data-stations="4" onclick="setStations(4, this)">4</button>
-      <button class="pill-btn active" data-stations="5" onclick="setStations(5, this)">5</button>
+  <div class="session-settings" id="sessionSettings">
+    <div class="settings-row">
+      <span class="settings-row-label">Stations</span>
+      <div class="pill-group">
+        <button class="pill-btn" data-stations="4" onclick="setStations(4, this)">4</button>
+        <button class="pill-btn active" data-stations="5" onclick="setStations(5, this)">5</button>
+      </div>
     </div>
-  </div>
 
-  <div class="settings-row">
-    <span class="settings-row-label">Duration</span>
-    <div class="pill-group">
-      <button class="pill-btn" data-mins="60" onclick="setSessionMins(60, this)">60 min</button>
-      <button class="pill-btn active" data-mins="90" onclick="setSessionMins(90, this)">90 min</button>
+    <div class="settings-row">
+      <span class="settings-row-label">Duration</span>
+      <div class="pill-group">
+        <button class="pill-btn" data-mins="60" onclick="setSessionMins(60, this)">60 min</button>
+        <button class="pill-btn active" data-mins="90" onclick="setSessionMins(90, this)">90 min</button>
+      </div>
     </div>
+    <p class="locked-note">Locked while a session is running</p>
   </div>
 </div>
 
 <!-- ── CUSTOM MODAL ────────────────────────────── -->
 <div id="custom-backdrop" onclick="closeCustom()"></div>
-<div id="custom-modal">
+<div id="custom-modal" role="dialog" aria-modal="true" aria-label="Custom session">
   <p class="modal-title">Custom Session</p>
 
   <div class="modal-time-row">
@@ -626,14 +760,15 @@
     <input type="number" id="customDuration" class="modal-input narrow" value="90" min="10" max="480" step="5" oninput="syncEndFromStartDur()">
     <span class="modal-unit">min</span>
   </div>
+  <p class="modal-error" id="modalError"></p>
 
   <p class="modal-label">Stations</p>
   <div class="modal-pills" id="modalStationPills">
-    <button class="modal-pill" onclick="pickModalStation(2,this)">2</button>
-    <button class="modal-pill" onclick="pickModalStation(3,this)">3</button>
-    <button class="modal-pill" onclick="pickModalStation(4,this)">4</button>
-    <button class="modal-pill active" onclick="pickModalStation(5,this)">5</button>
-    <button class="modal-pill" onclick="pickModalStation(6,this)">6</button>
+    <button class="modal-pill" data-n="2" onclick="pickModalStation(2,this)">2</button>
+    <button class="modal-pill" data-n="3" onclick="pickModalStation(3,this)">3</button>
+    <button class="modal-pill" data-n="4" onclick="pickModalStation(4,this)">4</button>
+    <button class="modal-pill active" data-n="5" onclick="pickModalStation(5,this)">5</button>
+    <button class="modal-pill" data-n="6" onclick="pickModalStation(6,this)">6</button>
   </div>
 
   <button class="modal-confirm-btn" onclick="confirmCustom()">Confirm</button>
@@ -659,244 +794,493 @@
   <div class="track"><div class="track-fill" id="trackFill" style="width:0%"></div></div>
   <div class="stations-row" id="dots"></div>
   <p class="end-note" id="endNote"></p>
+  <div class="controls">
+    <button class="ctrl-btn" id="pauseBtn" onclick="togglePause()">Pause</button>
+    <button class="ctrl-btn" id="resetBtn" onclick="armThen(this, resetSession)">Reset</button>
+    <button class="ctrl-btn" id="stopBtn" onclick="armThen(this, stopSession)">Stop</button>
+  </div>
 </div>
 
 <script>
 /* ── Constants ─────────────────────────────── */
-const PACKUP_SECS = 600; // 10 min
+const PACKUP_MS = 10 * 60 * 1000;   // 10 min pack-up at the end
+const LOOKAHEAD_MS = 90 * 1000;     // how far ahead sounds are queued on the audio clock
 
-/* ── Session config (overridable via settings) */
-let STATIONS     = 5;
-let SESSION_MINS = 90;
+/* ── Storage (fails quietly in private mode) ─ */
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+};
+
+/* ── Theme ─────────────────────────────────── */
+function toggleTheme() {
+  const root = document.documentElement;
+  const toLight = root.dataset.theme !== 'light';
+  if (toLight) root.dataset.theme = 'light';
+  else delete root.dataset.theme;
+  store.set('timer-theme', toLight ? 'light' : 'dark');
+}
+
+/* ── Fullscreen ────────────────────────────── */
+const FS_ENTER = 'M3 3h6v2H5v4H3V3zm12 0h6v6h-2V5h-4V3zM3 15h2v4h4v2H3v-6zm16 0h2v6h-6v-2h4v-4z';
+const FS_EXIT  = 'M7 3h2v6H3V7h4V3zm8 0h2v4h4v2h-6V3zM3 15h6v6H7v-4H3v-2zm12 0h6v2h-4v4h-2v-6z';
+
+function fsElement() { return document.fullscreenElement || document.webkitFullscreenElement; }
+
+function toggleFullscreen() {
+  const root = document.documentElement;
+  if (fsElement()) {
+    (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  } else {
+    const req = root.requestFullscreen || root.webkitRequestFullscreen;
+    const p = req && req.call(root);
+    if (p && p.catch) p.catch(() => {});
+  }
+}
+
+function updateFsIcon() {
+  document.querySelector('#fsIcon path').setAttribute('d', fsElement() ? FS_EXIT : FS_ENTER);
+}
+
+(function initFullscreen() {
+  const root = document.documentElement;
+  if (!root.requestFullscreen && !root.webkitRequestFullscreen) {
+    document.getElementById('fsBtn').hidden = true;   // e.g. iPhone Safari
+  }
+  document.addEventListener('fullscreenchange', updateFsIcon);
+  document.addEventListener('webkitfullscreenchange', updateFsIcon);
+})();
+
+/* ── Screen wake lock ──────────────────────── */
+let wakeLock = null;
+let wantWake = false;
+
+async function acquireWake() {
+  wantWake = true;
+  if (!('wakeLock' in navigator) || wakeLock) return;
+  try {
+    wakeLock = await navigator.wakeLock.request('screen');
+    wakeLock.addEventListener('release', () => { wakeLock = null; });
+  } catch (e) { /* not allowed right now; retried when the page is visible again */ }
+}
+
+function releaseWake() {
+  wantWake = false;
+  if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+}
 
 /* ── Audio ─────────────────────────────────── */
 const AC = new (window.AudioContext || window.webkitAudioContext)();
+const master = AC.createGain();
+master.connect(AC.destination);
+
+let volume = parseFloat(store.get('timer-volume', '1'));
+if (!(volume >= 0 && volume <= 1)) volume = 1;
+document.getElementById('volume').value = Math.round(volume * 100);
+master.gain.value = volume * volume;   // squared so the slider feels even
+
+function setVolume(v) {
+  volume = v;
+  master.gain.setTargetAtTime(v * v, AC.currentTime, 0.02);
+  store.set('timer-volume', String(v));
+}
+
+// When set, beep() records its output nodes so a scheduled sound can be cancelled
+let trackList = null;
 
 function beep(freq, startT, dur, vol = 0.55, type = 'sine') {
   const osc = AC.createOscillator();
   const env = AC.createGain();
   osc.connect(env);
-  env.connect(AC.destination);
+  env.connect(master);
   osc.type = type;
   osc.frequency.setValueAtTime(freq, startT);
   env.gain.setValueAtTime(vol, startT);
   env.gain.exponentialRampToValueAtTime(0.0001, startT + dur);
   osc.start(startT);
   osc.stop(startT + dur + 0.05);
+  if (trackList) trackList.push(env);
 }
 
 // Station rotation: two ascending tones
-function playRotation() {
-  const t = AC.currentTime;
+function playRotation(t = AC.currentTime) {
   beep(880,  t,        1.8, 0.55);
   beep(1320, t + 0.18, 1.4, 0.40);
 }
 
 // Session complete / pack-up: three descending tones, clearly different
-function playFinal() {
-  const t = AC.currentTime;
+function playFinal(t = AC.currentTime) {
   beep(1046, t,        1.2, 0.65);
   beep(880,  t + 0.45, 1.2, 0.65);
   beep(659,  t + 0.90, 2.2, 0.65);
 }
 
+/* ── Sound scheduler ───────────────────────────
+   Sounds are queued on the audio clock ahead of time, so they ring on time
+   even when the browser slows down timers in a background tab. */
+const sched = new Map();   // event index -> { at, nodes }
+
+function cancelItem(it) { it.nodes.forEach(n => { try { n.disconnect(); } catch (e) {} }); }
+
+function cancelFuture() {
+  const now = AC.currentTime;
+  for (const [k, it] of sched) if (it.at > now) { cancelItem(it); sched.delete(k); }
+}
+
+function cancelAll() {
+  for (const it of sched.values()) cancelItem(it);
+  sched.clear();
+}
+
+// events: [{ idx, inMs, play }]
+function syncSchedule(events) {
+  if (AC.state !== 'running') return;
+  const now = AC.currentTime;
+  const wanted = new Set();
+  for (const ev of events) {
+    wanted.add(ev.idx);
+    const at = now + ev.inMs / 1000;
+    const it = sched.get(ev.idx);
+    if (it && (Math.abs(it.at - at) < 0.5 || it.at <= now)) continue;
+    if (it) cancelItem(it);   // clocks drifted (e.g. after sleep): requeue
+    trackList = [];
+    ev.play(at);
+    sched.set(ev.idx, { at, nodes: trackList });
+    trackList = null;
+  }
+  for (const [k, it] of sched) {
+    if (!wanted.has(k) && it.at > now) { cancelItem(it); sched.delete(k); }
+  }
+}
+
+// The timeline reached event idx: play it now unless the queued sound already rang
+function reached(idx, play) {
+  const now = AC.currentTime;
+  const it = sched.get(idx);
+  const alreadyRang = it && it.at <= now + 0.3;
+  if (!alreadyRang) { if (it) cancelItem(it); play(now); }
+  for (const [k, v] of sched) {
+    if (k <= idx) { if (v !== it && v.at > now) cancelItem(v); sched.delete(k); }
+  }
+}
+
 function triggerFlash(isFinal) {
   const el = document.getElementById('flash');
   el.className = '';
-  // Force reflow so animation restarts
-  void el.offsetWidth;
+  void el.offsetWidth;   // restart animation
   el.className = isFinal ? 'go-final' : 'go';
 }
 
-/* ── State ─────────────────────────────────── */
-let selH = null, selM = null;
-let sessionEnd    = null; // Date: absolute session end
-let stationSecs   = 0;   // seconds per station (integer)
-let curStation    = 0;   // 0-indexed, 0–4
-let stationEnd    = null; // Date: end of current station slot
-let inPackup      = false;
-let ticker        = null;
+/* ── Session config ────────────────────────── */
+let defStations = 5;    // used by the 11:30 / 1:00 presets (settings panel)
+let defMins     = 90;
+let custom      = null; // { h, m, stations, mins } from the Custom modal
+let sel         = null; // { kind: 'preset' | 'custom', h, m }
+
+function activeConfig() {
+  if (!sel) return null;
+  if (sel.kind === 'custom') return { ...custom };
+  return { h: sel.h, m: sel.m, stations: defStations, mins: defMins };
+}
+
+// Pick the right day for a clock time: the occurrence happening now,
+// else one starting within the next 3 hours, else today.
+function sessionStart(h, m, mins, nowMs) {
+  const cands = [-1, 0, 1].map(off => {
+    const d = new Date(nowMs);
+    d.setDate(d.getDate() + off);
+    d.setHours(h, m, 0, 0);
+    return d.getTime();
+  });
+  const live = cands.find(s => s <= nowMs && nowMs < s + mins * 60000);
+  if (live !== undefined) return live;
+  const soon = cands.find(s => s > nowMs && s - nowMs <= 3 * 3600000);
+  if (soon !== undefined) return soon;
+  return cands[1];
+}
+
+function plan(nowMs = Date.now()) {
+  const c = activeConfig();
+  if (!c) return null;
+  const start = sessionStart(c.h, c.m, c.mins, nowMs);
+  const end = start + c.mins * 60000;
+  const stationSecs = Math.floor((end - nowMs - PACKUP_MS) / 1000 / c.stations);
+  return { stations: c.stations, mins: c.mins, stationSecs, end };
+}
 
 /* ── Setup screen ──────────────────────────── */
 function pickSession(btn) {
   document.querySelectorAll('.opt-btn').forEach(b => b.classList.remove('selected'));
   btn.classList.add('selected');
-  selH = +btn.dataset.h;
-  selM = +btn.dataset.m;
+  sel = { kind: 'preset', h: +btn.dataset.h, m: +btn.dataset.m };
   refreshPreview();
   document.getElementById('startBtn').disabled = false;
 }
 
-function calcSessionEnd() {
-  const d = new Date();
-  d.setHours(selH, selM, 0, 0);
-  return new Date(d.getTime() + SESSION_MINS * 60 * 1000);
-}
-
-function refreshPreview() {
-  const now    = new Date();
-  const end    = calcSessionEnd();
-  const left   = (end - now) / 1000;
-  const stSecs = Math.floor((left - PACKUP_SECS) / STATIONS);
-  const el     = document.getElementById('preview');
-
-  if (stSecs < 30) {
+function refreshPreview(message) {
+  if (run) return;
+  const el = document.getElementById('preview');
+  el.classList.remove('warn');
+  if (message) { el.textContent = message; el.classList.add('warn'); return; }
+  const p = plan();
+  if (!p) { el.innerHTML = '&nbsp;'; return; }
+  if (p.stationSecs < 30) {
     el.textContent = 'Session time has elapsed';
+    el.classList.add('warn');
   } else {
-    el.textContent =
-      `≈ ${fmt(stSecs)} per station if started now`;
+    el.textContent = `${p.stations} stations · ${p.mins} min · ≈ ${fmt(p.stationSecs)} per station if started now`;
   }
 }
 
-/* ── Begin ─────────────────────────────────── */
+// Keep the "if started now" estimate current
+setInterval(() => refreshPreview(), 5000);
+
+/* ── Run state ─────────────────────────────── */
+let run = null;     // { stations, stationMs, t0, totalMs, pausedTotal, pauseStart, lastStage, done }
+let ticker = null;
+
+function elapsed(now = Date.now()) {
+  const pausing = run.pauseStart !== null ? now - run.pauseStart : 0;
+  return now - run.t0 - run.pausedTotal - pausing;
+}
+
+// 0..N-1 = station, N = pack-up, N+1 = complete
+function stageAt(el) {
+  if (el >= run.totalMs) return run.stations + 1;
+  return Math.min(Math.floor(el / run.stationMs), run.stations);
+}
+
+function showScreen(timer) {
+  document.getElementById('screen-setup').style.display = timer ? 'none' : 'flex';
+  document.getElementById('screen-timer').style.display = timer ? 'flex' : 'none';
+}
+
 function beginSession() {
-  if (selH === null) return;
-  AC.resume();
-
-  const now  = new Date();
-  sessionEnd = calcSessionEnd();
-  const left = (sessionEnd - now) / 1000;
-  stationSecs = Math.floor((left - PACKUP_SECS) / STATIONS);
-
-  if (stationSecs < 30) {
-    alert('Not enough time remaining. Please check the session start time.');
+  if (!sel) return;
+  const now = Date.now();
+  const p = plan(now);
+  if (p.stationSecs < 30) {
+    stopSession();
+    refreshPreview('Not enough time remaining. Check the session start time.');
     return;
   }
+  AC.resume();
 
-  curStation = 0;
-  inPackup   = false;
-  stationEnd = new Date(now.getTime() + stationSecs * 1000);
+  cancelAll();
+  run = {
+    stations: p.stations,
+    stationMs: p.stationSecs * 1000,
+    t0: now,
+    totalMs: p.end - now,
+    pausedTotal: 0,
+    pauseStart: null,
+    lastStage: 0,
+    done: false,
+  };
 
-  // Build station columns (dot + rotation time)
-  const dotsEl = document.getElementById('dots');
-  dotsEl.innerHTML = '';
-  for (let i = 0; i < STATIONS; i++) {
-    const stEnd = new Date(now.getTime() + (i + 1) * stationSecs * 1000);
+  buildDots();
+  labelTimes();
+  updateDots();
+  updatePauseBtn();
+  document.getElementById('pauseBtn').disabled = false;
+  document.getElementById('sessionSettings').classList.add('locked');
+  showScreen(true);
+  acquireWake();
 
-    const col = document.createElement('div');
-    col.className = 'station-col';
-
-    const dot = document.createElement('div');
-    dot.className = 'dot' + (i === 0 ? ' active' : '');
-    dot.id = `d${i}`;
-
-    const timeEl = document.createElement('span');
-    timeEl.className = 'marker-time' + (i === 0 ? ' active' : '');
-    timeEl.id = `mt${i}`;
-    timeEl.textContent = fmtTimeShort(stEnd);
-
-    col.appendChild(dot);
-    col.appendChild(timeEl);
-    dotsEl.appendChild(col);
-  }
-
-  const stationsEnd = new Date(sessionEnd.getTime() - PACKUP_SECS * 1000);
-  document.getElementById('endNote').textContent =
-    `Stations end ${fmtTime(stationsEnd)}  ·  ${fmt(stationSecs)} per station`;
-
-  document.getElementById('screen-setup').style.display = 'none';
-  document.getElementById('screen-timer').style.display = 'flex';
-
+  clearInterval(ticker);
+  ticker = setInterval(tick, 250);
   tick();
-  ticker = setInterval(tick, 400);
+}
+
+function resetSession() { beginSession(); }
+
+function stopSession() {
+  clearInterval(ticker);
+  ticker = null;
+  cancelAll();
+  run = null;
+  releaseWake();
+  document.getElementById('sessionSettings').classList.remove('locked');
+  showScreen(false);
+  refreshPreview();
+}
+
+function togglePause() {
+  if (!run || run.done) return;
+  if (run.pauseStart === null) {
+    run.pauseStart = Date.now();
+    cancelFuture();
+  } else {
+    run.pausedTotal += Date.now() - run.pauseStart;
+    run.pauseStart = null;
+    AC.resume();
+    labelTimes();   // everything after the pause moves later
+  }
+  updatePauseBtn();
+  tick();
+}
+
+function updatePauseBtn() {
+  const btn = document.getElementById('pauseBtn');
+  const paused = run && run.pauseStart !== null;
+  btn.textContent = paused ? 'Resume' : 'Pause';
+  btn.classList.toggle('on', !!paused);
+}
+
+// Destructive buttons need a second tap within 3 s
+function armThen(btn, action) {
+  if (btn.dataset.armed) {
+    clearTimeout(btn._disarm);
+    disarm(btn);
+    action();
+    return;
+  }
+  btn.dataset.armed = '1';
+  btn.dataset.label = btn.textContent;
+  btn.textContent = 'Sure?';
+  btn.classList.add('armed');
+  btn._disarm = setTimeout(() => disarm(btn), 3000);
+}
+
+function disarm(btn) {
+  if (!btn.dataset.armed) return;
+  delete btn.dataset.armed;
+  btn.textContent = btn.dataset.label;
+  btn.classList.remove('armed');
 }
 
 /* ── Tick ───────────────────────────────────── */
 function tick() {
-  const now     = new Date();
-  const sesLeft = (sessionEnd - now) / 1000;
+  if (!run || run.done) return;
+  const el = elapsed();
+  const stage = stageAt(el);
+  const N = run.stations;
 
-  // Session fully over
-  if (sesLeft <= 0) {
-    clearInterval(ticker);
-    document.getElementById('clock').textContent = '00:00';
-    document.getElementById('phaseTag').textContent = 'Session Complete';
-    document.getElementById('trackFill').style.width = '100%';
-    return;
-  }
-
-  // Pack-up phase
-  if (inPackup) {
-    renderPackup(sesLeft);
-    return;
-  }
-
-  // Check if current station ended
-  const stLeft = (stationEnd - now) / 1000;
-
-  if (stLeft <= 0) {
-    curStation++;
-
-    if (curStation >= STATIONS) {
-      // All 5 stations done → final ding → pack up
-      inPackup = true;
-      playFinal();
-      triggerFlash(true);
-      allDotsDone();
-      renderPackup(sesLeft);
-      return;
+  if (stage > run.lastStage) {
+    // Only the newest transition makes a sound, so a sleeping laptop
+    // doesn't wake up to a burst of dings
+    if (stage <= N) {
+      const isFinal = stage === N;
+      reached(stage, isFinal ? playFinal : playRotation);
+      triggerFlash(isFinal);
     }
-
-    // Rotation ding
-    playRotation();
-    triggerFlash(false);
-    stationEnd = new Date(stationEnd.getTime() + stationSecs * 1000);
+    run.lastStage = stage;
     updateDots();
   }
 
-  // Render station countdown
-  const remaining = Math.max(0, (stationEnd - now) / 1000);
-  const progress  = 1 - remaining / stationSecs;
+  if (stage > N) { finish(); return; }
 
-  document.getElementById('clock').textContent = fmt(remaining);
-  document.getElementById('clock').classList.toggle('urgent', remaining < 60);
-  document.getElementById('trackFill').style.width = (progress * 100).toFixed(2) + '%';
-  document.getElementById('trackFill').classList.remove('packup-fill');
-  document.getElementById('phaseTag').textContent = 'Station Time';
-  document.getElementById('phaseTag').classList.remove('packup');
+  if (run.pauseStart === null) {
+    const events = [];
+    for (let i = stage + 1; i <= N; i++) {
+      const inMs = i * run.stationMs - el;
+      if (i > stage + 1 && inMs > LOOKAHEAD_MS) break;
+      events.push({ idx: i, inMs, play: i === N ? playFinal : playRotation });
+    }
+    syncSchedule(events);
+  }
+
+  render(el, stage);
 }
 
-function renderPackup(sesLeft) {
-  const progress = 1 - sesLeft / PACKUP_SECS;
-  document.getElementById('clock').textContent = fmt(sesLeft);
-  document.getElementById('clock').classList.toggle('urgent', sesLeft < 60);
-  document.getElementById('trackFill').style.width = (Math.min(1, progress) * 100).toFixed(2) + '%';
-  document.getElementById('trackFill').classList.add('packup-fill');
-  document.getElementById('phaseTag').textContent = 'Pack Up & Wash Hands';
-  document.getElementById('phaseTag').classList.add('packup');
+function render(el, stage) {
+  const N = run.stations;
+  const packup = stage >= N;
+  const paused = run.pauseStart !== null;
+  let remaining, progress;
+
+  if (!packup) {
+    remaining = (stage + 1) * run.stationMs - el;
+    progress  = 1 - remaining / run.stationMs;
+  } else {
+    const packupMs = run.totalMs - N * run.stationMs;
+    remaining = run.totalMs - el;
+    progress  = 1 - remaining / packupMs;
+  }
+  progress = Math.min(1, Math.max(0, progress));
+
+  const clock = document.getElementById('clock');
+  clock.textContent = fmt(remaining / 1000);
+  clock.classList.toggle('urgent', remaining < 60000);
+  clock.classList.toggle('paused', paused);
+
+  const fill = document.getElementById('trackFill');
+  fill.style.width = (progress * 100).toFixed(2) + '%';
+  fill.classList.toggle('packup-fill', packup);
+
+  const tag = document.getElementById('phaseTag');
+  const label = packup ? 'Pack Up & Wash Hands' : `Station ${stage + 1} of ${N}`;
+  tag.textContent = paused ? `Paused · ${label}` : label;
+  tag.classList.toggle('packup', packup);
+}
+
+function finish() {
+  clearInterval(ticker);
+  ticker = null;
+  cancelFuture();
+  run.done = true;
+  releaseWake();
+  allDotsDone();
+  const clock = document.getElementById('clock');
+  clock.textContent = '00:00';
+  clock.classList.remove('urgent', 'paused');
+  document.getElementById('phaseTag').textContent = 'Session Complete';
+  document.getElementById('trackFill').style.width = '100%';
+  document.getElementById('pauseBtn').disabled = true;
+  document.getElementById('sessionSettings').classList.remove('locked');
 }
 
 /* ── Dot + time helpers ────────────────────── */
+function buildDots() {
+  const dotsEl = document.getElementById('dots');
+  dotsEl.innerHTML = '';
+  for (let i = 0; i < run.stations; i++) {
+    const col = document.createElement('div');
+    col.className = 'station-col';
+    const dot = document.createElement('div');
+    dot.className = 'dot';
+    dot.id = `d${i}`;
+    const timeEl = document.createElement('span');
+    timeEl.className = 'marker-time';
+    timeEl.id = `mt${i}`;
+    col.appendChild(dot);
+    col.appendChild(timeEl);
+    dotsEl.appendChild(col);
+  }
+}
+
+// Clock times for each rotation, shifted by any time spent paused
+function labelTimes() {
+  const base = run.t0 + run.pausedTotal;
+  for (let i = 0; i < run.stations; i++) {
+    document.getElementById(`mt${i}`).textContent =
+      fmtTimeShort(new Date(base + (i + 1) * run.stationMs));
+  }
+  const stationsEnd = new Date(base + run.stations * run.stationMs);
+  document.getElementById('endNote').textContent =
+    `Stations end ${fmtTime(stationsEnd)}  ·  ${fmt(run.stationMs / 1000)} per station`;
+}
+
 function updateDots() {
-  for (let i = 0; i < STATIONS; i++) {
-    const dot  = document.getElementById(`d${i}`);
-    const time = document.getElementById(`mt${i}`);
-    if (!dot) continue;
-    if (i < curStation) {
-      dot.className  = 'dot done';
-      if (time) time.className = 'marker-time done';
-    } else if (i === curStation) {
-      dot.className  = 'dot active';
-      if (time) time.className = 'marker-time active';
-    } else {
-      dot.className  = 'dot';
-      if (time) time.className = 'marker-time';
-    }
+  if (run.lastStage >= run.stations) { allDotsDone(); return; }
+  for (let i = 0; i < run.stations; i++) {
+    const state = i < run.lastStage ? ' done' : i === run.lastStage ? ' active' : '';
+    document.getElementById(`d${i}`).className = 'dot' + state;
+    document.getElementById(`mt${i}`).className = 'marker-time' + state;
   }
 }
 
 function allDotsDone() {
-  for (let i = 0; i < STATIONS; i++) {
-    const dot  = document.getElementById(`d${i}`);
-    const time = document.getElementById(`mt${i}`);
-    if (dot)  dot.className  = 'dot all-done';
-    if (time) time.className = 'marker-time done';
+  for (let i = 0; i < run.stations; i++) {
+    document.getElementById(`d${i}`).className = 'dot all-done';
+    document.getElementById(`mt${i}`).className = 'marker-time done';
   }
 }
 
 /* ── Formatters ────────────────────────────── */
+// Rounds up, so the clock never shows 00:00 before the ding
 function fmt(secs) {
-  const s = Math.max(0, Math.round(secs));
+  const s = Math.max(0, Math.ceil(secs - 1e-6));
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 }
 
@@ -912,54 +1296,49 @@ function fmtTimeShort(date) {
 
 /* ── Settings panel ────────────────────────── */
 function toggleSettings() {
-  const panel = document.getElementById('settings-panel');
-  panel.classList.toggle('open');
+  document.getElementById('settings-panel').classList.toggle('open');
 }
 
-// Close panel when clicking outside
 document.addEventListener('click', function(e) {
   const panel = document.getElementById('settings-panel');
   const btn   = document.getElementById('settings-btn');
-  if (panel.classList.contains('open') && !panel.contains(e.target) && e.target !== btn && !btn.contains(e.target)) {
+  if (panel.classList.contains('open') && !panel.contains(e.target) && !btn.contains(e.target)) {
     panel.classList.remove('open');
   }
 });
 
 function testRotation() {
-  AC.resume().then(() => {
-    playRotation();
-    triggerFlash(false);
-  });
+  AC.resume().then(() => { playRotation(); triggerFlash(false); });
 }
 
 function testFinal() {
-  AC.resume().then(() => {
-    playFinal();
-    triggerFlash(true);
-  });
+  AC.resume().then(() => { playFinal(); triggerFlash(true); });
 }
 
-/* ── Session config setters ────────────────── */
 function setStations(n, btn) {
-  STATIONS = n;
+  if (run && !run.done) return;
+  defStations = n;
   document.querySelectorAll('[data-stations]').forEach(b => b.classList.remove('active'));
   btn.classList.add('active');
   refreshPreview();
 }
 
 function setSessionMins(m, btn) {
-  SESSION_MINS = m;
+  if (run && !run.done) return;
+  defMins = m;
   document.querySelectorAll('[data-mins]').forEach(b => b.classList.remove('active'));
   btn.classList.add('active');
   refreshPreview();
 }
 
 /* ── Custom session modal ──────────────────── */
-let prevSelectedBtn  = null;
-let customConfirmed  = false;
-let modalStations    = 5;
+let prevSelectedBtn = null;
+let modalStations   = 5;
+
+function modalOpen() { return document.getElementById('custom-modal').classList.contains('open'); }
 
 function syncEndFromStartDur() {
+  clearModalError();
   const startVal = document.getElementById('customTime').value;
   const dur      = parseInt(document.getElementById('customDuration').value, 10);
   if (!startVal || isNaN(dur) || dur <= 0) return;
@@ -972,41 +1351,58 @@ function syncEndFromStartDur() {
 }
 
 function syncDurFromStartEnd() {
+  clearModalError();
   const startVal = document.getElementById('customTime').value;
   const endVal   = document.getElementById('customEndTime').value;
   if (!startVal || !endVal) return;
   const [sh, sm] = startVal.split(':').map(Number);
   const [eh, em] = endVal.split(':').map(Number);
   let dur = (eh * 60 + em) - (sh * 60 + sm);
-  if (dur <= 0) dur += 24 * 60;
+  if (dur <= 0) dur += 24 * 60;   // session crosses midnight
   document.getElementById('customDuration').value = dur;
+}
+
+function clearModalError() {
+  document.getElementById('modalError').textContent = '';
+  document.querySelectorAll('#custom-modal .modal-input').forEach(i => i.classList.remove('invalid'));
+}
+
+function modalError(inputId, msg) {
+  document.getElementById('modalError').textContent = msg;
+  const input = document.getElementById(inputId);
+  input.classList.add('invalid');
+  input.focus();
 }
 
 function openCustom(btn) {
   prevSelectedBtn = document.querySelector('.opt-btn.selected');
-  customConfirmed = false;
-
   document.querySelectorAll('.opt-btn').forEach(b => b.classList.remove('selected'));
   btn.classList.add('selected');
 
-  // Pre-populate with current values
-  document.getElementById('customDuration').value = SESSION_MINS;
-  modalStations = STATIONS;
-  document.querySelectorAll('#modalStationPills .modal-pill').forEach((b, i) => {
-    b.classList.toggle('active', [2,3,4,5,6][i] === modalStations);
+  // Pre-fill with the last custom session, or the preset defaults
+  const src = custom || { stations: defStations, mins: defMins };
+  if (custom) {
+    document.getElementById('customTime').value =
+      String(custom.h).padStart(2, '0') + ':' + String(custom.m).padStart(2, '0');
+  }
+  document.getElementById('customDuration').value = src.mins;
+  modalStations = src.stations;
+  document.querySelectorAll('#modalStationPills .modal-pill').forEach(b => {
+    b.classList.toggle('active', +b.dataset.n === modalStations);
   });
   syncEndFromStartDur();
+  clearModalError();
 
   document.getElementById('custom-backdrop').classList.add('open');
   document.getElementById('custom-modal').classList.add('open');
   setTimeout(() => document.getElementById('customTime').focus(), 50);
 }
 
-function closeCustom() {
+function closeCustom(confirmed = false) {
   document.getElementById('custom-backdrop').classList.remove('open');
   document.getElementById('custom-modal').classList.remove('open');
-  // Restore previous selection if user cancelled
-  if (!customConfirmed) {
+  if (!confirmed) {
+    // Cancelled: restore previous selection
     document.querySelectorAll('.opt-btn').forEach(b => b.classList.remove('selected'));
     if (prevSelectedBtn) prevSelectedBtn.classList.add('selected');
   }
@@ -1020,28 +1416,43 @@ function pickModalStation(n, btn) {
 
 function confirmCustom() {
   const timeVal = document.getElementById('customTime').value;
-  const durVal  = parseInt(document.getElementById('customDuration').value, 10);
+  const durVal  = Number(document.getElementById('customDuration').value);
 
-  if (!timeVal) {
-    document.getElementById('customTime').focus();
-    return;
-  }
-  if (!durVal || durVal < 10) {
-    document.getElementById('customDuration').focus();
-    return;
+  if (!timeVal) return modalError('customTime', 'Enter a start time');
+  if (!Number.isInteger(durVal) || durVal < 10 || durVal > 480) {
+    return modalError('customDuration', 'Duration must be 10 to 480 minutes');
   }
 
   const [h, m] = timeVal.split(':').map(Number);
-  selH         = h;
-  selM         = m;
-  SESSION_MINS = durVal;
-  STATIONS     = modalStations;
+  custom = { h, m, stations: modalStations, mins: durVal };
+  sel    = { kind: 'custom', h, m };
 
-  customConfirmed = true;
-  closeCustom();
+  closeCustom(true);
   refreshPreview();
   document.getElementById('startBtn').disabled = false;
 }
+
+/* ── Keyboard ──────────────────────────────── */
+document.addEventListener('keydown', e => {
+  if (modalOpen()) {
+    if (e.key === 'Escape') closeCustom();
+    else if (e.key === 'Enter') { e.preventDefault(); confirmCustom(); }
+    return;
+  }
+  if (e.key === 'Escape') document.getElementById('settings-panel').classList.remove('open');
+  const onControl = e.target.closest && e.target.closest('button, input, select');
+  if (e.code === 'Space' && run && !run.done && !onControl) {
+    e.preventDefault();
+    togglePause();
+  }
+});
+
+/* ── Coming back to the tab ────────────────── */
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  if (wantWake) acquireWake();   // the lock is dropped when the tab is hidden
+  if (run && !run.done) { AC.resume(); tick(); }
+});
 </script>
 </body>
 </html>
