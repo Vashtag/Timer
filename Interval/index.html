@@ -4,18 +4,42 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Bellringer — Interval Timer</title>
+  <script>
+    // Apply saved theme before first paint (dark is the default)
+    try { if (localStorage.getItem('timer-theme') === 'light') document.documentElement.dataset.theme = 'light'; } catch (e) {}
+  </script>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
     :root {
-      --bg:     #0d0d0d;
-      --border: #222;
-      --text:   #e2e2e2;
-      --muted:  #555;
-      --dimmed: #2e2e2e;
-      --gold:   #c9a96e;
-      --danger: #d4645a;
-      --r:      6px;
+      color-scheme: dark;
+      --bg:           #0d0d0d;
+      --surface:      #1a1a1a;
+      --border:       #222;
+      --border-hover: #3a3a3a;
+      --text:         #e2e2e2;
+      --muted:        #555;
+      --dimmed:       #2e2e2e;
+      --gold:         #c9a96e;
+      --on-gold:      #0d0d0d;
+      --danger:       #d4645a;
+      --bell-filter:  grayscale(1) brightness(0.5);
+      --r:            6px;
+    }
+
+    :root[data-theme="light"] {
+      color-scheme: light;
+      --bg:           #f5f4f0;
+      --surface:      #ffffff;
+      --border:       #dddad3;
+      --border-hover: #b9b5ad;
+      --text:         #1b1b1b;
+      --muted:        #85817a;
+      --dimmed:       #d3cfc7;
+      --gold:         #a07a3c;
+      --on-gold:      #ffffff;
+      --danger:       #c2473c;
+      --bell-filter:  grayscale(1) opacity(0.45);
     }
 
     html, body { height: 100%; }
@@ -30,7 +54,57 @@
       justify-content: center;
       min-height: 100vh;
       -webkit-font-smoothing: antialiased;
+      transition: background 0.2s, color 0.2s;
     }
+
+    /* ── TOOLBAR (volume / theme / fullscreen) ── */
+    .toolbar {
+      position: fixed;
+      top: 1rem;
+      right: 1rem;
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      z-index: 15;
+      opacity: 0.45;
+      transition: opacity 0.15s;
+    }
+
+    .toolbar:hover, .toolbar:focus-within { opacity: 1; }
+
+    .tool-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 0;
+      -webkit-appearance: none;
+      transition: border-color 0.15s, color 0.15s;
+    }
+
+    .tool-btn:hover { border-color: var(--muted); color: var(--text); }
+    .tool-btn svg { width: 14px; height: 14px; fill: currentColor; }
+    .tool-btn[hidden] { display: none; }
+
+    .vol {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      height: 32px;
+      padding: 0 0.7rem 0 0.55rem;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      color: var(--muted);
+    }
+
+    .vol svg { width: 14px; height: 14px; fill: currentColor; flex-shrink: 0; }
+    .vol input { width: 76px; accent-color: var(--gold); cursor: pointer; }
 
     /* ── SETUP ───────────────────────────────── */
     #screen-setup {
@@ -74,7 +148,7 @@
       align-items: center;
       gap: 0.75rem;
       width: 100%;
-      margin-bottom: 2rem;
+      margin-bottom: 0.5rem;
     }
 
     .dur-input {
@@ -90,14 +164,16 @@
       border-radius: var(--r);
       text-align: center;
       -webkit-appearance: none;
+      -moz-appearance: textfield;
       transition: border-color 0.15s;
-      color-scheme: dark;
     }
 
     .dur-input:focus {
       outline: none;
       border-color: var(--gold);
     }
+
+    .dur-input.invalid { border-color: var(--danger); }
 
     .dur-input[type="number"]::-webkit-inner-spin-button,
     .dur-input[type="number"]::-webkit-outer-spin-button { display: none; }
@@ -107,6 +183,15 @@
       letter-spacing: 0.2em;
       text-transform: uppercase;
       color: var(--muted);
+    }
+
+    .dur-error {
+      align-self: flex-start;
+      font-size: 0.62rem;
+      letter-spacing: 0.1em;
+      color: var(--danger);
+      min-height: 1em;
+      margin-bottom: 1.5rem;
     }
 
     /* Bell sound row */
@@ -131,12 +216,11 @@
       cursor: pointer;
       -webkit-appearance: none;
       appearance: none;
-      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23555' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23888' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
       background-repeat: no-repeat;
       background-position: right 0.85rem center;
       padding-right: 2.2rem;
       transition: border-color 0.15s;
-      color-scheme: dark;
     }
 
     .bell-select:focus {
@@ -145,7 +229,7 @@
     }
 
     .bell-select option {
-      background: #1a1a1a;
+      background: var(--surface);
       color: var(--text);
     }
 
@@ -171,7 +255,7 @@
     /* Start btn */
     .start-btn {
       background: var(--gold);
-      color: #0d0d0d;
+      color: var(--on-gold);
       border: none;
       padding: 0.9rem 3.5rem;
       font-size: 0.72rem;
@@ -212,11 +296,12 @@
       line-height: 1;
       color: var(--text);
       font-variant-numeric: tabular-nums;
-      transition: color 0.4s;
+      transition: color 0.4s, opacity 0.3s;
       margin-bottom: 0.6rem;
     }
 
     .clock.urgent { color: var(--danger); }
+    .clock.paused { opacity: 0.4; }
 
     /* progress bar */
     .track {
@@ -252,7 +337,7 @@
       line-height: 1;
       position: relative;
       z-index: 1;
-      filter: grayscale(1) brightness(0.5);
+      filter: var(--bell-filter);
       transition: filter 0.3s;
     }
 
@@ -287,10 +372,12 @@
       100% { opacity: 0; transform: scale(2.2); }
     }
 
-    /* Controls */
+    /* Small controls */
     .controls {
       display: flex;
-      gap: 0.75rem;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 0.5rem;
       align-items: center;
     }
 
@@ -298,9 +385,9 @@
       background: transparent;
       border: 1px solid var(--border);
       color: var(--muted);
-      padding: 0.75rem 1.8rem;
-      font-size: 0.7rem;
-      letter-spacing: 0.15em;
+      padding: 0.42rem 0.95rem;
+      font-size: 0.6rem;
+      letter-spacing: 0.16em;
       text-transform: uppercase;
       cursor: pointer;
       border-radius: var(--r);
@@ -314,16 +401,7 @@
       color: var(--text);
     }
 
-    .ctrl-btn.primary {
-      background: var(--gold);
-      color: #0d0d0d;
-      border-color: var(--gold);
-      font-weight: 700;
-    }
-
-    .ctrl-btn.primary:hover { opacity: 0.82; }
-
-    .ctrl-btn.paused-btn {
+    .ctrl-btn.on {
       border-color: var(--gold);
       color: var(--gold);
     }
@@ -336,9 +414,7 @@
       opacity: 0;
     }
 
-    #flash.go {
-      animation: flashpulse 0.6s ease-out forwards;
-    }
+    #flash.go { animation: flashpulse 0.6s ease-out forwards; }
 
     @keyframes flashpulse {
       0%   { opacity: 1; background: rgba(201,169,110,0.12); }
@@ -368,6 +444,20 @@
 
 <a class="nav-back" href="../">← Timer</a>
 
+<!-- ── TOOLBAR ────────────────────────────────── -->
+<div class="toolbar">
+  <label class="vol" title="Volume">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4z"/></svg>
+    <input type="range" id="volume" min="0" max="100" step="1" value="100" aria-label="Volume" oninput="setVolume(this.value / 100)">
+  </label>
+  <button class="tool-btn" onclick="toggleTheme()" title="Light / dark mode" aria-label="Toggle light or dark mode">
+    <svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18V4a8 8 0 0 1 0 16z"/></svg>
+  </button>
+  <button class="tool-btn" id="fsBtn" onclick="toggleFullscreen()" title="Fullscreen" aria-label="Toggle fullscreen">
+    <svg viewBox="0 0 24 24" id="fsIcon"><path d="M3 3h6v2H5v4H3V3zm12 0h6v6h-2V5h-4V3zM3 15h2v4h4v2H3v-6zm16 0h2v6h-6v-2h4v-4z"/></svg>
+  </button>
+</div>
+
 <!-- ── SETUP ──────────────────────────────────── -->
 <div id="screen-setup">
   <p class="wordmark">School of Anatomy</p>
@@ -375,13 +465,14 @@
 
   <p class="field-label">Interval duration</p>
   <div class="duration-row">
-    <input type="number" class="dur-input" id="durInput" value="30" min="1" max="3600" placeholder="30">
+    <input type="number" class="dur-input" id="durInput" value="30" min="1" max="3600" step="1" placeholder="30" oninput="clearDurError()">
     <span class="dur-unit">seconds</span>
   </div>
+  <p class="dur-error" id="durError"></p>
 
   <p class="field-label">Bell sound</p>
   <div class="bell-row">
-    <select class="bell-select" id="bellSelect">
+    <select class="bell-select" id="bellSelect" onchange="cancelFuture()">
       <option value="classic">Classic Bell</option>
       <option value="school">School Bell</option>
       <option value="chime">Soft Chime</option>
@@ -405,21 +496,104 @@
     <div class="bell-pulse"></div>
   </div>
   <div class="controls">
+    <button class="ctrl-btn" id="pauseBtn" onclick="togglePause()">Pause</button>
     <button class="ctrl-btn" onclick="resetTimer()">Reset</button>
-    <button class="ctrl-btn primary" id="pauseBtn" onclick="togglePause()">Pause</button>
     <button class="ctrl-btn" onclick="skipInterval()">Skip</button>
+    <button class="ctrl-btn" onclick="stopTimer()">Stop</button>
   </div>
 </div>
 
 <script>
+const LOOKAHEAD_MS = 90 * 1000;   // how far ahead bells are queued on the audio clock
+
+/* ── Storage (fails quietly in private mode) ─ */
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+};
+
+/* ── Theme ─────────────────────────────────── */
+function toggleTheme() {
+  const root = document.documentElement;
+  const toLight = root.dataset.theme !== 'light';
+  if (toLight) root.dataset.theme = 'light';
+  else delete root.dataset.theme;
+  store.set('timer-theme', toLight ? 'light' : 'dark');
+}
+
+/* ── Fullscreen ────────────────────────────── */
+const FS_ENTER = 'M3 3h6v2H5v4H3V3zm12 0h6v6h-2V5h-4V3zM3 15h2v4h4v2H3v-6zm16 0h2v6h-6v-2h4v-4z';
+const FS_EXIT  = 'M7 3h2v6H3V7h4V3zm8 0h2v4h4v2h-6V3zM3 15h6v6H7v-4H3v-2zm12 0h6v2h-4v4h-2v-6z';
+
+function fsElement() { return document.fullscreenElement || document.webkitFullscreenElement; }
+
+function toggleFullscreen() {
+  const root = document.documentElement;
+  if (fsElement()) {
+    (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  } else {
+    const req = root.requestFullscreen || root.webkitRequestFullscreen;
+    const p = req && req.call(root);
+    if (p && p.catch) p.catch(() => {});
+  }
+}
+
+function updateFsIcon() {
+  document.querySelector('#fsIcon path').setAttribute('d', fsElement() ? FS_EXIT : FS_ENTER);
+}
+
+(function initFullscreen() {
+  const root = document.documentElement;
+  if (!root.requestFullscreen && !root.webkitRequestFullscreen) {
+    document.getElementById('fsBtn').hidden = true;   // e.g. iPhone Safari
+  }
+  document.addEventListener('fullscreenchange', updateFsIcon);
+  document.addEventListener('webkitfullscreenchange', updateFsIcon);
+})();
+
+/* ── Screen wake lock ──────────────────────── */
+let wakeLock = null;
+let wantWake = false;
+
+async function acquireWake() {
+  wantWake = true;
+  if (!('wakeLock' in navigator) || wakeLock) return;
+  try {
+    wakeLock = await navigator.wakeLock.request('screen');
+    wakeLock.addEventListener('release', () => { wakeLock = null; });
+  } catch (e) { /* not allowed right now; retried when the page is visible again */ }
+}
+
+function releaseWake() {
+  wantWake = false;
+  if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+}
+
 /* ── Audio context ──────────────────────────── */
 const AC = new (window.AudioContext || window.webkitAudioContext)();
+const master = AC.createGain();
+master.connect(AC.destination);
+
+let volume = parseFloat(store.get('timer-volume', '1'));
+if (!(volume >= 0 && volume <= 1)) volume = 1;
+document.getElementById('volume').value = Math.round(volume * 100);
+master.gain.value = volume * volume;   // squared so the slider feels even
+
+function setVolume(v) {
+  volume = v;
+  master.gain.setTargetAtTime(v * v, AC.currentTime, 0.02);
+  store.set('timer-volume', String(v));
+}
+
+// When set, the synth helpers record their output nodes so a queued bell can be cancelled
+let trackList = null;
+function out(node) { node.connect(master); if (trackList) trackList.push(node); }
 
 /* ── Bell synthesis ─────────────────────────── */
 function sine(freq, start, dur, vol, detune = 0) {
   const osc = AC.createOscillator();
   const env = AC.createGain();
-  osc.connect(env); env.connect(AC.destination);
+  osc.connect(env); out(env);
   osc.type = 'sine';
   osc.frequency.setValueAtTime(freq, start);
   if (detune) osc.detune.setValueAtTime(detune, start);
@@ -433,7 +607,7 @@ function square(freq, start, dur, vol) {
   const env = AC.createGain();
   const filt = AC.createBiquadFilter();
   filt.type = 'lowpass'; filt.frequency.value = 1800;
-  osc.connect(filt); filt.connect(env); env.connect(AC.destination);
+  osc.connect(filt); filt.connect(env); out(env);
   osc.type = 'square'; osc.frequency.setValueAtTime(freq, start);
   env.gain.setValueAtTime(vol, start);
   env.gain.exponentialRampToValueAtTime(0.0001, start + dur);
@@ -444,7 +618,7 @@ const BELLS = {
   classic(t) {
     // Bell-like: fundamental + inharmonic partials
     sine(880,  t,       2.5, 0.55);
-    sine(2427, t,       1.8, 0.25); // 2.757x — bell's "hum tone"
+    sine(2427, t,       1.8, 0.25); // 2.757x, the bell's "hum tone"
     sine(4756, t + 0.01, 1.2, 0.12);
     sine(880,  t + 0.01, 2.5, 0.18, -8); // slight detune adds richness
   },
@@ -457,7 +631,7 @@ const BELLS = {
     square(440, t + 0.32, 0.9,  0.5);
   },
   chime(t) {
-    // Soft metallic chime — high, pure, long tail
+    // Soft metallic chime: high, pure, long tail
     sine(1047, t,       3.0, 0.45);
     sine(2093, t,       2.0, 0.18);
     sine(3136, t + 0.02, 1.2, 0.08);
@@ -469,7 +643,7 @@ const BELLS = {
     const modGain = AC.createGain();
     const env     = AC.createGain();
     mod.connect(modGain); modGain.connect(carrier.frequency);
-    carrier.connect(env); env.connect(AC.destination);
+    carrier.connect(env); out(env);
     carrier.type = 'sine'; carrier.frequency.setValueAtTime(110, t);
     mod.type = 'sine'; mod.frequency.setValueAtTime(3.5, t);
     modGain.gain.setValueAtTime(18, t);
@@ -486,20 +660,68 @@ const BELLS = {
     sine(1760, t + 0.01, 0.8, 0.15, 12);
   },
   double(t) {
-    // Two ascending tones — "ding ding"
+    // Two ascending tones: "ding ding"
     sine(880,  t,        1.6, 0.55);
     sine(1320, t + 0.22, 1.2, 0.45);
   },
 };
 
-function playBell() {
+function playBell(t = AC.currentTime) {
   const type = document.getElementById('bellSelect').value;
-  const fn = BELLS[type] || BELLS.classic;
-  fn(AC.currentTime);
+  (BELLS[type] || BELLS.classic)(t);
 }
 
 function testBell() {
-  AC.resume().then(playBell);
+  AC.resume().then(() => playBell());
+}
+
+/* ── Bell scheduler ────────────────────────────
+   Bells are queued on the audio clock ahead of time, so they ring on time
+   even when the browser slows down timers in a background tab. */
+const sched = new Map();   // boundary index -> { at, nodes }
+
+function cancelItem(it) { it.nodes.forEach(n => { try { n.disconnect(); } catch (e) {} }); }
+
+function cancelFuture() {
+  const now = AC.currentTime;
+  for (const [k, it] of sched) if (it.at > now) { cancelItem(it); sched.delete(k); }
+}
+
+function cancelAll() {
+  for (const it of sched.values()) cancelItem(it);
+  sched.clear();
+}
+
+// events: [{ idx, inMs }]
+function syncSchedule(events) {
+  if (AC.state !== 'running') return;
+  const now = AC.currentTime;
+  const wanted = new Set();
+  for (const ev of events) {
+    wanted.add(ev.idx);
+    const at = now + ev.inMs / 1000;
+    const it = sched.get(ev.idx);
+    if (it && (Math.abs(it.at - at) < 0.5 || it.at <= now)) continue;
+    if (it) cancelItem(it);   // clocks drifted (e.g. after sleep): requeue
+    trackList = [];
+    playBell(at);
+    sched.set(ev.idx, { at, nodes: trackList });
+    trackList = null;
+  }
+  for (const [k, it] of sched) {
+    if (!wanted.has(k) && it.at > now) { cancelItem(it); sched.delete(k); }
+  }
+}
+
+// The timeline reached boundary idx: ring now unless the queued bell already rang
+function reached(idx) {
+  const now = AC.currentTime;
+  const it = sched.get(idx);
+  const alreadyRang = it && it.at <= now + 0.3;
+  if (!alreadyRang) { if (it) cancelItem(it); AC.resume().then(() => playBell()); }
+  for (const [k, v] of sched) {
+    if (k <= idx) { if (v !== it && v.at > now) cancelItem(v); sched.delete(k); }
+  }
 }
 
 function triggerFlash() {
@@ -518,102 +740,159 @@ function triggerRingAnimation() {
 }
 
 /* ── State ──────────────────────────────────── */
-let intervalSecs = 30;
-let curRound     = 1;
-let timeLeft     = 30;
-let paused       = false;
-let ticker       = null;
-let lastTick     = null;
+let intervalMs = 30000;
+let run    = null;   // { t0, pausedTotal, pauseStart, skipped, lastRound }
+let ticker = null;
+
+function elapsed(now = performance.now()) {
+  const pausing = run.pauseStart !== null ? now - run.pauseStart : 0;
+  return now - run.t0 - run.pausedTotal - pausing + run.skipped;
+}
+
+function roundAt(el) { return Math.floor(el / intervalMs) + 1; }
 
 /* ── Setup ──────────────────────────────────── */
+function clearDurError() {
+  document.getElementById('durError').textContent = '';
+  document.getElementById('durInput').classList.remove('invalid');
+}
+
 function beginTimer() {
-  const raw = parseInt(document.getElementById('durInput').value, 10);
-  intervalSecs = (raw > 0 && raw <= 3600) ? raw : 30;
+  const input = document.getElementById('durInput');
+  const raw = input.value.trim();
+  const secs = Math.round(Number(raw));
+  if (!raw || !Number.isFinite(secs) || secs < 1 || secs > 3600) {
+    document.getElementById('durError').textContent = 'Enter a whole number of seconds from 1 to 3600';
+    input.classList.add('invalid');
+    input.focus();
+    return;
+  }
+  input.value = secs;
+  intervalMs = secs * 1000;
   AC.resume();
-  curRound  = 1;
-  timeLeft  = intervalSecs;
-  paused    = false;
-  lastTick  = performance.now();
+  startRun();
 
   document.getElementById('screen-setup').style.display = 'none';
-  document.getElementById('screen-timer').style.display  = 'flex';
-  document.getElementById('pauseBtn').textContent = 'Pause';
-  document.getElementById('pauseBtn').classList.remove('paused-btn');
-  document.getElementById('pauseBtn').classList.add('primary');
-  document.getElementById('pauseBtn').disabled = false;
+  document.getElementById('screen-timer').style.display = 'flex';
+  acquireWake();
+}
 
-  updateDisplay();
+function startRun() {
+  cancelAll();
+  run = { t0: performance.now(), pausedTotal: 0, pauseStart: null, skipped: 0, lastRound: 1 };
+  updatePauseBtn();
+  clearInterval(ticker);
   ticker = setInterval(tick, 100);
+  tick();
 }
 
 /* ── Tick ───────────────────────────────────── */
 function tick() {
-  if (paused) return;
+  if (!run) return;
+  const el = elapsed();
+  const round = roundAt(el);
 
-  const now   = performance.now();
-  const delta = (now - lastTick) / 1000;
-  lastTick    = now;
-  timeLeft   -= delta;
-
-  if (timeLeft <= 0) {
-    AC.resume().then(() => {
-      playBell();
-      triggerFlash();
-      triggerRingAnimation();
-    });
-    curRound++;
-    timeLeft = intervalSecs + timeLeft; // carry over overshoot
+  if (round > run.lastRound) {
+    // Only one bell per catch-up, so a sleeping laptop doesn't wake to a burst
+    reached(round - 1);
+    triggerFlash();
+    triggerRingAnimation();
+    run.lastRound = round;
   }
 
-  updateDisplay();
+  if (run.pauseStart === null) {
+    const events = [];
+    for (let k = round; k < round + 400; k++) {
+      const inMs = k * intervalMs - el;
+      if (k > round && inMs > LOOKAHEAD_MS) break;
+      events.push({ idx: k, inMs });
+    }
+    syncSchedule(events);
+  }
+
+  updateDisplay(round * intervalMs - el, round);
 }
 
-function updateDisplay() {
-  const secs = Math.max(0, timeLeft);
-  document.getElementById('clock').textContent = fmt(secs);
-  document.getElementById('clock').classList.toggle('urgent', secs < 6);
-  document.getElementById('trackFill').style.width =
-    ((1 - secs / intervalSecs) * 100).toFixed(2) + '%';
-  document.getElementById('roundTag').textContent = `Round ${curRound}`;
+function updateDisplay(leftMs, round) {
+  const paused = run.pauseStart !== null;
+  const clock = document.getElementById('clock');
+  clock.textContent = fmt(leftMs / 1000);
+  clock.classList.toggle('urgent', leftMs < 6000);
+  clock.classList.toggle('paused', paused);
+  const progress = Math.min(1, Math.max(0, 1 - leftMs / intervalMs));
+  document.getElementById('trackFill').style.width = (progress * 100).toFixed(2) + '%';
+  document.getElementById('roundTag').textContent = paused ? `Round ${round} · Paused` : `Round ${round}`;
 }
 
 /* ── Controls ───────────────────────────────── */
 function togglePause() {
-  paused = !paused;
-  const btn = document.getElementById('pauseBtn');
-  if (paused) {
-    lastTick = null;
-    btn.textContent = 'Resume';
-    btn.classList.add('paused-btn');
-    btn.classList.remove('primary');
+  if (!run) return;
+  if (run.pauseStart === null) {
+    run.pauseStart = performance.now();
+    cancelFuture();
   } else {
-    lastTick = performance.now();
-    btn.textContent = 'Pause';
-    btn.classList.remove('paused-btn');
-    btn.classList.add('primary');
+    run.pausedTotal += performance.now() - run.pauseStart;
+    run.pauseStart = null;
+    AC.resume();
   }
+  updatePauseBtn();
+  tick();
 }
 
+function updatePauseBtn() {
+  const btn = document.getElementById('pauseBtn');
+  const paused = run && run.pauseStart !== null;
+  btn.textContent = paused ? 'Resume' : 'Pause';
+  btn.classList.toggle('on', !!paused);
+}
+
+// Jump to the end of the current interval (works while paused too)
 function skipInterval() {
-  timeLeft = 0;
+  if (!run) return;
+  const el = elapsed();
+  run.skipped += roundAt(el) * intervalMs - el;
+  tick();
 }
 
+// Restart from round 1 without leaving the timer
 function resetTimer() {
+  if (!run) return;
+  startRun();
+}
+
+function stopTimer() {
   clearInterval(ticker);
-  paused   = false;
-  done     = false;
-  timeLeft = intervalSecs;
+  ticker = null;
+  cancelAll();
+  run = null;
+  releaseWake();
   document.getElementById('screen-timer').style.display = 'none';
   document.getElementById('screen-setup').style.display = 'flex';
-  document.getElementById('pauseBtn').disabled = false;
-  document.getElementById('pauseBtn').textContent = 'Pause';
-  document.getElementById('pauseBtn').classList.remove('paused-btn');
-  document.getElementById('pauseBtn').classList.add('primary');
 }
+
+/* ── Keyboard ──────────────────────────────── */
+document.getElementById('durInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') beginTimer();
+});
+
+document.addEventListener('keydown', e => {
+  const onControl = e.target.closest && e.target.closest('button, input, select');
+  if (e.code === 'Space' && run && !onControl) {
+    e.preventDefault();
+    togglePause();
+  }
+});
+
+/* ── Coming back to the tab ────────────────── */
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  if (wantWake) acquireWake();   // the lock is dropped when the tab is hidden
+  if (run) { AC.resume(); tick(); }
+});
 
 /* ── Formatter ──────────────────────────────── */
 function fmt(secs) {
-  const s = Math.max(0, Math.ceil(secs));
+  const s = Math.max(0, Math.ceil(secs - 1e-6));
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 }
 </script>
