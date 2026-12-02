@@ -98,19 +98,7 @@
     .tool-btn svg { width: 14px; height: 14px; fill: currentColor; }
     .tool-btn[hidden] { display: none; }
 
-    .vol {
-      display: flex;
-      align-items: center;
-      gap: 0.4rem;
-      height: 32px;
-      padding: 0 0.7rem 0 0.55rem;
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      color: var(--muted);
-    }
-
-    .vol svg { width: 14px; height: 14px; fill: currentColor; flex-shrink: 0; }
-    .vol input { width: 76px; accent-color: var(--gold); cursor: pointer; }
+    .vol-slider { width: 110px; accent-color: var(--gold); cursor: pointer; }
 
     /* ── SETUP ────────────────────────────────── */
     #screen-setup {
@@ -688,13 +676,6 @@
 
 <!-- ── TOOLBAR ────────────────────────────────── -->
 <div class="toolbar">
-  <label class="vol" title="Volume">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4z"/></svg>
-    <input type="range" id="volume" min="0" max="100" step="1" value="100" aria-label="Volume" oninput="setVolume(this.value / 100)">
-  </label>
-  <button class="tool-btn" onclick="toggleTheme()" title="Light / dark mode" aria-label="Toggle light or dark mode">
-    <svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18V4a8 8 0 0 1 0 16z"/></svg>
-  </button>
   <button class="tool-btn" id="fsBtn" onclick="toggleFullscreen()" title="Fullscreen" aria-label="Toggle fullscreen">
     <svg viewBox="0 0 24 24" id="fsIcon"><path d="M3 3h6v2H5v4H3V3zm12 0h6v6h-2V5h-4V3zM3 15h2v4h4v2H3v-6zm16 0h2v6h-6v-2h4v-4z"/></svg>
   </button>
@@ -708,6 +689,20 @@
 </button>
 
 <div id="settings-panel">
+  <p class="settings-title">Display &amp; sound</p>
+  <div class="settings-row">
+    <span class="settings-row-label">Volume</span>
+    <input type="range" id="volume" class="vol-slider" min="0" max="100" step="1" value="100" aria-label="Volume" oninput="setVolume(this.value / 100)">
+  </div>
+  <div class="settings-row">
+    <span class="settings-row-label">Theme</span>
+    <div class="pill-group">
+      <button class="pill-btn" data-theme-opt="dark" onclick="setTheme('dark')">Dark</button>
+      <button class="pill-btn" data-theme-opt="light" onclick="setTheme('light')">Light</button>
+    </div>
+  </div>
+
+  <hr class="settings-divider">
   <p class="settings-title">Sound test</p>
   <button class="test-btn" onclick="testRotation()">
     <span class="dot-icon"></span>Rotation ding
@@ -813,13 +808,21 @@ const store = {
 };
 
 /* ── Theme ─────────────────────────────────── */
-function toggleTheme() {
+function setTheme(theme) {
   const root = document.documentElement;
-  const toLight = root.dataset.theme !== 'light';
-  if (toLight) root.dataset.theme = 'light';
+  if (theme === 'light') root.dataset.theme = 'light';
   else delete root.dataset.theme;
-  store.set('timer-theme', toLight ? 'light' : 'dark');
+  store.set('timer-theme', theme);
+  syncThemePills();
 }
+
+function syncThemePills() {
+  const current = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+  document.querySelectorAll('[data-theme-opt]').forEach(b =>
+    b.classList.toggle('active', b.dataset.themeOpt === current));
+}
+
+syncThemePills();
 
 /* ── Fullscreen ────────────────────────────── */
 const FS_ENTER = 'M3 3h6v2H5v4H3V3zm12 0h6v6h-2V5h-4V3zM3 15h2v4h4v2H3v-6zm16 0h2v6h-6v-2h4v-4z';
