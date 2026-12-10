@@ -127,10 +127,10 @@
     }
 
     .session-options {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: center;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 0.75rem;
+      width: min(340px, 100%);
       margin-bottom: 1.8rem;
     }
 
@@ -138,8 +138,9 @@
       background: transparent;
       border: 1px solid var(--border);
       color: var(--muted);
-      padding: 0.85rem 2.2rem;
+      padding: 0.85rem 1rem;
       font-size: 1.05rem;
+      white-space: nowrap;
       font-weight: 300;
       letter-spacing: 0.04em;
       cursor: pointer;
@@ -776,6 +777,7 @@
   <div class="session-options">
     <button class="opt-btn" data-h="11" data-m="30" onclick="pickSession(this)">11:30 am</button>
     <button class="opt-btn" data-h="13" data-m="0"  onclick="pickSession(this)">1:00 pm</button>
+    <button class="opt-btn" onclick="pickKLD(this)" title="KIN Lab Days: 60 min from Start, 4 stations">KLD</button>
     <button class="opt-btn" id="customBtn" onclick="openCustom(this)">Custom</button>
   </div>
   <p class="preview-text" id="preview">&nbsp;</p>
@@ -978,10 +980,14 @@ function triggerFlash(isFinal) {
 let defStations = 5;    // used by the 11:30 / 1:00 presets (settings panel)
 let defMins     = 90;
 let custom      = null; // { h, m, stations, mins } from the Custom modal
-let sel         = null; // { kind: 'preset' | 'custom', h, m }
+let sel         = null; // { kind: 'preset' | 'kld' | 'custom', h, m }
+
+// KIN Lab Days: 60 min counted from when Start is pressed (incl. 10 min pack-up), 4 stations
+const KLD = { stations: 4, mins: 60, fromStart: true };
 
 function activeConfig() {
   if (!sel) return null;
+  if (sel.kind === 'kld') return { ...KLD };
   if (sel.kind === 'custom') return { ...custom };
   return { h: sel.h, m: sel.m, stations: defStations, mins: defMins };
 }
@@ -1005,10 +1011,10 @@ function sessionStart(h, m, mins, nowMs) {
 function plan(nowMs = Date.now()) {
   const c = activeConfig();
   if (!c) return null;
-  const start = sessionStart(c.h, c.m, c.mins, nowMs);
+  const start = c.fromStart ? nowMs : sessionStart(c.h, c.m, c.mins, nowMs);
   const end = start + c.mins * 60000;
   const stationSecs = Math.floor((end - nowMs - PACKUP_MS) / 1000 / c.stations);
-  return { stations: c.stations, mins: c.mins, stationSecs, end };
+  return { stations: c.stations, mins: c.mins, stationSecs, end, fromStart: !!c.fromStart };
 }
 
 /* ── Setup screen ──────────────────────────── */
@@ -1020,6 +1026,14 @@ function pickSession(btn) {
   document.getElementById('startBtn').disabled = false;
 }
 
+function pickKLD(btn) {
+  document.querySelectorAll('.opt-btn').forEach(b => b.classList.remove('selected'));
+  btn.classList.add('selected');
+  sel = { kind: 'kld' };
+  refreshPreview();
+  document.getElementById('startBtn').disabled = false;
+}
+
 function refreshPreview(message) {
   if (run) return;
   const el = document.getElementById('preview');
@@ -1027,7 +1041,9 @@ function refreshPreview(message) {
   if (message) { el.textContent = message; el.classList.add('warn'); return; }
   const p = plan();
   if (!p) { el.innerHTML = '&nbsp;'; return; }
-  if (p.stationSecs < 30) {
+  if (p.fromStart) {
+    el.textContent = `KIN Lab Day · ${p.stations} stations · ${p.mins} min from Start · ${fmt(p.stationSecs)} per station`;
+  } else if (p.stationSecs < 30) {
     el.textContent = 'Session time has elapsed';
     el.classList.add('warn');
   } else {
