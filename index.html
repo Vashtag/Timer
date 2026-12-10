@@ -105,6 +105,7 @@
       display: flex;
       flex-direction: column;
       align-items: center;
+      width: 100%;
       padding: 2rem 1rem;
     }
 
@@ -130,7 +131,8 @@
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 0.75rem;
-      width: min(340px, 100%);
+      width: 340px;
+      max-width: 100%;
       margin-bottom: 1.8rem;
     }
 
@@ -148,6 +150,48 @@
       transition: border-color 0.15s, color 0.15s;
       -webkit-appearance: none;
     }
+
+    .block-options {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0.4rem;
+      width: 340px;
+      max-width: 100%;
+      margin: -0.9rem 0 1.8rem;
+    }
+
+    .block-options[hidden] { display: none; }
+
+    .block-pill {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 0.45rem 0;
+      cursor: pointer;
+      border-radius: var(--r);
+      transition: border-color 0.15s, color 0.15s;
+      -webkit-appearance: none;
+      font-family: inherit;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.15rem;
+    }
+
+    .block-pill .bp-name {
+      font-size: 0.56rem;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+    }
+
+    .block-pill .bp-time {
+      font-size: 0.82rem;
+      font-weight: 300;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .block-pill:hover { border-color: var(--border-hover); color: var(--text); }
+    .block-pill.active { border-color: var(--gold); color: var(--gold); }
 
     .opt-btn:hover {
       border-color: var(--border-hover);
@@ -777,8 +821,14 @@
   <div class="session-options">
     <button class="opt-btn" data-h="11" data-m="30" onclick="pickSession(this)">11:30 am</button>
     <button class="opt-btn" data-h="13" data-m="0"  onclick="pickSession(this)">1:00 pm</button>
-    <button class="opt-btn" onclick="pickKLD(this)" title="KIN Lab Days: 60 min from Start, 4 stations">KLD</button>
+    <button class="opt-btn" id="kldBtn" onclick="pickKLD(this)" title="1 hour blocks, 4 stations">KIN Lab Days</button>
     <button class="opt-btn" id="customBtn" onclick="openCustom(this)">Custom</button>
+  </div>
+  <div class="block-options" id="blockOptions" hidden>
+    <button class="block-pill" data-block="0" onclick="pickBlock(0)"><span class="bp-name">Block 1</span><span class="bp-time">10:30</span></button>
+    <button class="block-pill" data-block="1" onclick="pickBlock(1)"><span class="bp-name">Block 2</span><span class="bp-time">11:30</span></button>
+    <button class="block-pill" data-block="2" onclick="pickBlock(2)"><span class="bp-name">Block 3</span><span class="bp-time">12:30</span></button>
+    <button class="block-pill" data-block="3" onclick="pickBlock(3)"><span class="bp-name">Block 4</span><span class="bp-time">1:30</span></button>
   </div>
   <p class="preview-text" id="preview">&nbsp;</p>
   <button class="start-btn" id="startBtn" disabled onclick="beginSession()">Start Timer</button>
@@ -980,14 +1030,21 @@ function triggerFlash(isFinal) {
 let defStations = 5;    // used by the 11:30 / 1:00 presets (settings panel)
 let defMins     = 90;
 let custom      = null; // { h, m, stations, mins } from the Custom modal
-let sel         = null; // { kind: 'preset' | 'kld' | 'custom', h, m }
+let sel         = null; // { kind: 'preset' | 'kld' | 'custom', h, m, block }
 
-// KIN Lab Days: 60 min counted from when Start is pressed (incl. 10 min pack-up), 4 stations
-const KLD = { stations: 4, mins: 60, fromStart: true };
+// KIN Lab Days: four 1 hour blocks (incl. 10 min pack-up), 4 stations each
+const KLD_STATIONS = 4;
+const KLD_MINS     = 60;
+const KLD_BLOCKS   = [
+  { h: 10, m: 30 },   // Block 1  10:30 to 11:30
+  { h: 11, m: 30 },   // Block 2  11:30 to 12:30 (early lunch)
+  { h: 12, m: 30 },   // Block 3  12:30 to 1:30 (late lunch)
+  { h: 13, m: 30 },   // Block 4  1:30 to 2:30
+];
 
 function activeConfig() {
   if (!sel) return null;
-  if (sel.kind === 'kld') return { ...KLD };
+  if (sel.kind === 'kld') return { h: sel.h, m: sel.m, stations: KLD_STATIONS, mins: KLD_MINS };
   if (sel.kind === 'custom') return { ...custom };
   return { h: sel.h, m: sel.m, stations: defStations, mins: defMins };
 }
@@ -1011,10 +1068,10 @@ function sessionStart(h, m, mins, nowMs) {
 function plan(nowMs = Date.now()) {
   const c = activeConfig();
   if (!c) return null;
-  const start = c.fromStart ? nowMs : sessionStart(c.h, c.m, c.mins, nowMs);
+  const start = sessionStart(c.h, c.m, c.mins, nowMs);
   const end = start + c.mins * 60000;
   const stationSecs = Math.floor((end - nowMs - PACKUP_MS) / 1000 / c.stations);
-  return { stations: c.stations, mins: c.mins, stationSecs, end, fromStart: !!c.fromStart };
+  return { stations: c.stations, mins: c.mins, stationSecs, end };
 }
 
 /* ── Setup screen ──────────────────────────── */
@@ -1026,10 +1083,22 @@ function pickSession(btn) {
   document.getElementById('startBtn').disabled = false;
 }
 
+// Pre-select the block that's running now, else the next one today, else Block 1
 function pickKLD(btn) {
   document.querySelectorAll('.opt-btn').forEach(b => b.classList.remove('selected'));
   btn.classList.add('selected');
-  sel = { kind: 'kld' };
+  const now = new Date();
+  const mins = now.getHours() * 60 + now.getMinutes();
+  const starts = KLD_BLOCKS.map(b => b.h * 60 + b.m);
+  let idx = starts.findIndex(s => mins >= s && mins < s + KLD_MINS);
+  if (idx < 0) idx = starts.findIndex(s => s > mins);
+  pickBlock(idx < 0 ? 0 : idx);
+}
+
+function pickBlock(i) {
+  const b = KLD_BLOCKS[i];
+  sel = { kind: 'kld', block: i, h: b.h, m: b.m };
+  document.querySelectorAll('.block-pill').forEach(p => p.classList.toggle('active', +p.dataset.block === i));
   refreshPreview();
   document.getElementById('startBtn').disabled = false;
 }
@@ -1038,12 +1107,11 @@ function refreshPreview(message) {
   if (run) return;
   const el = document.getElementById('preview');
   el.classList.remove('warn');
+  document.getElementById('blockOptions').hidden = !(sel && sel.kind === 'kld');
   if (message) { el.textContent = message; el.classList.add('warn'); return; }
   const p = plan();
   if (!p) { el.innerHTML = '&nbsp;'; return; }
-  if (p.fromStart) {
-    el.textContent = `KIN Lab Day · ${p.stations} stations · ${p.mins} min from Start · ${fmt(p.stationSecs)} per station`;
-  } else if (p.stationSecs < 30) {
+  if (p.stationSecs < 30) {
     el.textContent = 'Session time has elapsed';
     el.classList.add('warn');
   } else {
